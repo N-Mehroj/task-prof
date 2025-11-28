@@ -1,0 +1,317 @@
+openapi: 3.0.3
+info:
+  title: Vacancy Statistics API
+  version: '1.0.0'
+  description: |
+    API for creating vacancies, applying, voting and fetching statistics.
+    Authentication uses a bearer token (api_token). Use the `/api/login` endpoint to obtain a token.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          nullable: true
+    TokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+    Vacancy:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        company_id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Application:
+      type: object
+      properties:
+        id:
+          type: integer
+        vacancy_id:
+          type: integer
+        user:
+          $ref: '#/components/schemas/User'
+        cover_letter:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    Vote:
+      type: object
+      properties:
+        id:
+          type: integer
+        vacancy_id:
+          type: integer
+        user_id:
+          type: integer
+        value:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    Statistics:
+      type: object
+      properties:
+        total:
+          type: integer
+        by_status:
+          type: object
+          additionalProperties:
+            type: integer
+paths:
+  /api/login:
+    post:
+      summary: Login and get API token
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+              required: [email, password]
+      responses:
+        '200':
+          description: Token response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/statistics/vacancy:
+    get:
+      summary: Vacancy statistics
+      tags:
+        - Statistics
+      responses:
+        '200':
+          description: Statistics result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statistics'
+
+  /api/vacancies:
+    post:
+      summary: Create a vacancy
+      tags:
+        - Vacancies
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+                company_id:
+                  type: integer
+              required: [title, description, company_id]
+      responses:
+        '201':
+          description: Vacancy created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  vacancy:
+                    $ref: '#/components/schemas/Vacancy'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/vacancies/{vacancy}/apply:
+    post:
+      summary: Apply to a vacancy
+      tags:
+        - Applications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: vacancy
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cover_letter:
+                  type: string
+      responses:
+        '201':
+          description: Application created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  application:
+                    $ref: '#/components/schemas/Application'
+        '401':
+          description: Unauthenticated
+        '409':
+          description: Already applied
+
+  /api/vacancies/{vacancy}/applications:
+    get:
+      summary: List applications for a vacancy
+      tags:
+        - Applications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: vacancy
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: List of applications
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  applications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Application'
+
+  /api/vacancies/{vacancy}/vote:
+    post:
+      summary: Vote on a vacancy (upvote/downvote)
+      tags:
+        - Votes
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: vacancy
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value:
+                  type: integer
+                  description: "1 for upvote (default), -1 for downvote"
+      responses:
+        '200':
+          description: Vote recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  vote:
+                    $ref: '#/components/schemas/Vote'
+        '401':
+          description: Unauthenticated
+
+  /api/vacancies/{vacancy}/voters:
+    get:
+      summary: List voters for a vacancy
+      tags:
+        - Votes
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: vacancy
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: List of voters
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  voters:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user:
+                          $ref: '#/components/schemas/User'
+                        value:
+                          type: integer
+                        voted_at:
+                          type: string
+                          format: date-time
+
+security: []
